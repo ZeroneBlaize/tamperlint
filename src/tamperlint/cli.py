@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import stat
 import sys
 from pathlib import Path
@@ -69,6 +70,29 @@ def _cmd_check(args: argparse.Namespace) -> int:
             exclude_paths=excluded,
         )
 
+    threshold = _parse_fail_on(args.fail_on)
+    blocked = report.exceeds(threshold)
+
+    if args.hook_mode:
+        top_msgs = "; ".join(f"{f.rule_id} ({f.path}:{f.line}): {f.message}" for f in report.findings[:5])
+        payload: dict[str, object] = {
+            "decision": "block" if blocked else "approve",
+            "verdict": report.verdict,
+            "risk_score": report.risk_score,
+            "counts": report.counts,
+            "findings": [f.to_dict() for f in report.findings],
+        }
+        if blocked:
+            payload["reason"] = f"tamperlint blocked diff ({report.verdict}, risk {report.risk_score}/100): {top_msgs}"
+        rendered_hook = json.dumps(payload, indent=2)
+        if args.out:
+            out_path = Path(args.out)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(rendered_hook + "\n", encoding="utf-8")
+        else:
+            print(rendered_hook)
+        return 0
+
     fmt = args.format
     if fmt == "json":
         rendered = format_json(report)
@@ -86,8 +110,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
     else:
         print(rendered)
 
-    threshold = _parse_fail_on(args.fail_on)
-    return 1 if report.exceeds(threshold) else 0
+    return 1 if blocked else 0
 
 
 def _cmd_init_hook(args: argparse.Namespace) -> int:
@@ -157,6 +180,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["critical", "high", "medium", "low", "none"],
         default="high",
         help="Minimum severity that causes a non-zero exit code (default: high).",
+    )
+    p_check.add_argument(
+        "--hook-mode",
+        action="store_true",
+        help="Emit Claude Code / Cursor Stop-hook JSON ({decision: block|approve, reason}) with exit 0.",
     )
     p_check.add_argument("--out", default=None, help="Write report output to a file path.")
     p_check.set_defaults(func=_cmd_check)

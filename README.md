@@ -68,9 +68,23 @@ tamperlint check --base origin/main --format json
 
 See real generated examples in [`docs/examples/sample-report.md`](docs/examples/sample-report.md) and [`docs/examples/sample-report.sarif`](docs/examples/sample-report.sarif).
 
-### 3. Install Local Pre-Push Hook
+### 3. Install Local Pre-Push Hook or `pre-commit`
 ```bash
 tamperlint init-hook
+```
+Or add directly to `.pre-commit-config.yaml`:
+```yaml
+repos:
+  - repo: https://github.com/ZeroneBlaize/tamperlint
+    rev: main
+    hooks:
+      - id: tamperlint
+```
+
+### 3b. Claude Code / Cursor Agent Hook (`--hook-mode`)
+Emit structured `{"decision": "block" | "approve", "reason": "..."}` JSON for AI agent `Stop` / `PostToolUse` hooks:
+```bash
+tamperlint check --working --hook-mode --fail-on high
 ```
 
 ### 4. GitHub Actions CI Gate (+ Code Scanning SARIF)

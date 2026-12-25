@@ -1,0 +1,15 @@
+- id: tamperlint
+  name: tamperlint (staged diff integrity audit)
+  description: Catch deleted/skipped tests, weakened assertions, unauthorized mocks, CI loosening & leaks before commit.
+  entry: tamperlint check --staged --fail-on high
+  language: python
+  pass_filenames: false
+  always_run: true
+
+- id: tamperlint-protect-tests
+  name: tamperlint (strict test-file protection)
+  description: Block any modification to test files during production bug fixes.
+  entry: tamperlint check --staged --protect-tests --fail-on high
+  language: python
+  pass_filenames: false
+  always_run: true

@@ -474,3 +474,31 @@ def test_p0_go_and_rust_test_tampering_rules() -> None:
     assert "RS_SUPPRESSION_ADDED" in rules
 
 
+def test_p1_hook_mode_and_pre_commit_manifest(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = _init_git_repo(tmp_path)
+    t = repo / "test_gate.py"
+    t.write_text("def test_ok():\n    assert 2 == 2\n", encoding="utf-8")
+    _commit_all(repo, "init")
+
+    # Clean working tree -> approve
+    rc_ok = main(["check", "--repo", str(repo), "--working", "--hook-mode"])
+    assert rc_ok == 0
+    out_ok = json.loads(capsys.readouterr().out)
+    assert out_ok["decision"] == "approve"
+    assert out_ok["verdict"] == "PASS"
+
+    # Skipped test -> block with structured reason
+    t.write_text("import pytest\n@pytest.mark.skip\ndef test_ok():\n    assert 2 == 2\n", encoding="utf-8")
+    rc_blk = main(["check", "--repo", str(repo), "--working", "--hook-mode", "--fail-on", "high"])
+    assert rc_blk == 0
+    out_blk = json.loads(capsys.readouterr().out)
+    assert out_blk["decision"] == "block"
+    assert "PY_TEST_SKIPPED" in out_blk["reason"]
+
+    hooks_yaml = Path(__file__).resolve().parents[1] / ".pre-commit-hooks.yaml"
+    assert hooks_yaml.is_file()
+    txt = hooks_yaml.read_text(encoding="utf-8")
+    assert "id: tamperlint" in txt
+    assert "id: tamperlint-protect-tests" in txt
+
+
