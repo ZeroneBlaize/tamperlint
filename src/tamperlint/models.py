@@ -119,8 +119,17 @@ def is_test_path(path: str) -> bool:
         return True
     if filename.startswith("test_") and filename.endswith(".py"):
         return True
-    if filename.endswith(("_test.py", ".test.ts", ".test.tsx", ".test.js", ".test.jsx")):
+    if filename.endswith(("_test.py", "_test.go", ".test.ts", ".test.tsx", ".test.js", ".test.jsx")):
         return True
     if filename.endswith((".spec.ts", ".spec.tsx", ".spec.js", ".spec.jsx")):
         return True
     return filename == "conftest.py"
+
+
+def is_snapshot_path(path: str) -> bool:
+    norm = path.replace("\\", "/").lower()
+    parts = norm.split("/")
+    filename = parts[-1]
+    if "__snapshots__" in parts[:-1] or "snapshots" in parts[:-1]:
+        return True
+    return filename.endswith((".snap", ".snapshot", ".golden"))

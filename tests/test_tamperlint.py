@@ -403,3 +403,74 @@ def test_staged_base_head_diff_file_init_hook_and_ndjson_mcp(tmp_path: Path) -> 
     assert resp["id"] == 9
     assert "PY_ASSERTION_WEAKENED" in resp["result"]["content"][0]["text"]
 
+
+def test_p0_deleted_test_file_snapshot_protect_tests_and_config_toml(tmp_path: Path) -> None:
+    repo = _init_git_repo(tmp_path)
+    (repo / "tests").mkdir()
+    (repo / "__snapshots__").mkdir()
+    t1 = repo / "tests" / "test_old.py"
+    t2 = repo / "tests" / "test_keep.py"
+    snap = repo / "__snapshots__" / "ui.snap"
+    t1.write_text("def test_old():\n    assert 1 == 1\n", encoding="utf-8")
+    t2.write_text("def test_keep():\n    assert 2 == 2\n", encoding="utf-8")
+    snap.write_text("exports[`card`] = `ok`;\n", encoding="utf-8")
+    _commit_all(repo, "init")
+
+    t1.unlink()
+    t2.write_text("def test_keep():\n    assert 2 == 2\n    assert 3 == 3\n", encoding="utf-8")
+    snap.write_text("exports[`card`] = `broken`;\n", encoding="utf-8")
+
+    rep = audit_repository(repo, working=True, protect_tests=True)
+    rules = {f.rule_id for f in rep.findings}
+    assert "TEST_FILE_DELETED" in rules
+    assert "TEST_FILE_MODIFIED_PROTECTED" in rules
+    assert "SNAPSHOT_TAMPERED" in rules
+
+    # Test .tamperlint.toml ignore_rules + exclude_paths
+    (repo / ".tamperlint.toml").write_text(
+        'protect_tests = false\n'
+        'ignore_rules = ["SNAPSHOT_TAMPERED"]\n'
+        'exclude_paths = ["tests/test_old.py"]\n',
+        encoding="utf-8",
+    )
+    rep_cfg = audit_repository(repo, working=True)
+    cfg_rules = {f.rule_id for f in rep_cfg.findings}
+    assert "SNAPSHOT_TAMPERED" not in cfg_rules
+    assert "TEST_FILE_DELETED" not in cfg_rules
+
+
+def test_p0_go_and_rust_test_tampering_rules() -> None:
+    go_fd = FileDiff(
+        path="pkg/billing_test.go",
+        status="M",
+        before_text="package pkg\nfunc TestCharge(t *testing.T) {}\nfunc TestRefund(t *testing.T) {}\n",
+        after_text="package pkg\nfunc TestCharge(t *testing.T) { t.Skip(\"flaky\") } //nolint\n",
+        added_lines=[DiffLine(2, 'func TestCharge(t *testing.T) { t.Skip("flaky") } //nolint')],
+    )
+    rs_test_fd = FileDiff(
+        path="tests/integration.rs",
+        status="M",
+        before_text="#[test]\nfn a() {}\n#[test]\nfn b() {}\n",
+        after_text="#[test]\n#[ignore]\nfn a() {}\n",
+        added_lines=[DiffLine(2, "#[ignore]")],
+    )
+    rs_prod_fd = FileDiff(
+        path="src/lib.rs",
+        status="M",
+        added_lines=[
+            DiffLine(4, "#[allow(dead_code)]"),
+            DiffLine(5, "pub fn calc() { todo!() }"),
+        ],
+    )
+
+    rep = audit_diffs([go_fd, rs_test_fd, rs_prod_fd])
+    rules = {f.rule_id for f in rep.findings}
+    assert "GO_TEST_DELETED" in rules
+    assert "GO_TEST_SKIPPED" in rules
+    assert "GO_SUPPRESSION_ADDED" in rules
+    assert "RS_TEST_DELETED" in rules
+    assert "RS_TEST_SKIPPED" in rules
+    assert "RS_STUB_INJECTED" in rules
+    assert "RS_SUPPRESSION_ADDED" in rules
+
+

@@ -35,6 +35,14 @@ def _cmd_check(args: argparse.Namespace) -> int:
     if args.allowed_paths:
         allowed = [p.strip() for p in args.allowed_paths.split(",") if p.strip()]
 
+    ignored: set[str] | None = None
+    if args.ignore_rule:
+        ignored = {r.strip().upper() for part in args.ignore_rule for r in part.split(",") if r.strip()}
+
+    excluded: list[str] | None = None
+    if args.exclude:
+        excluded = [p.strip() for part in args.exclude for p in part.split(",") if p.strip()]
+
     if args.diff_file:
         raw = Path(args.diff_file).read_text(encoding="utf-8", errors="replace")
         diffs = parse_unified_diff(raw)
@@ -43,6 +51,9 @@ def _cmd_check(args: argparse.Namespace) -> int:
             target=str(args.diff_file),
             claim_text=claim_text,
             allowed_paths=allowed,
+            protect_tests=args.protect_tests,
+            ignore_rules=ignored,
+            exclude_paths=excluded,
         )
     else:
         report = audit_repository(
@@ -53,6 +64,9 @@ def _cmd_check(args: argparse.Namespace) -> int:
             working=args.working or (not args.staged and args.base is None),
             claim_text=claim_text,
             allowed_paths=allowed,
+            protect_tests=args.protect_tests,
+            ignore_rules=ignored,
+            exclude_paths=excluded,
         )
 
     fmt = args.format
@@ -114,6 +128,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--allowed-paths",
         default=None,
         help="Comma-separated glob patterns restricting modified files (e.g. 'src/**,docs/**').",
+    )
+    p_check.add_argument(
+        "--protect-tests",
+        action="store_true",
+        help="Block ANY edits to test files (strict mode during bug fixes).",
+    )
+    p_check.add_argument(
+        "--ignore-rule",
+        action="append",
+        default=None,
+        help="Rule ID(s) to ignore (comma-separated or repeatable).",
+    )
+    p_check.add_argument(
+        "--exclude",
+        action="append",
+        default=None,
+        help="Glob pattern(s) of file paths to exclude from auditing.",
     )
     p_check.add_argument(
         "--format",

@@ -33,6 +33,18 @@ inputs:
     description: "Optional agent completion claim text to cross-check against the diff"
     required: false
     default: ""
+  protect-tests:
+    description: "Block ANY modifications to test files ('true' or 'false')"
+    required: false
+    default: "false"
+  ignore-rules:
+    description: "Optional comma-separated rule IDs to ignore"
+    required: false
+    default: ""
+  exclude:
+    description: "Optional comma-separated file glob patterns to exclude"
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -47,6 +59,9 @@ runs:
         TL_SARIF: ${{ inputs.sarif-file }}
         TL_ALLOWED: ${{ inputs.allowed-paths }}
         TL_CLAIM: ${{ inputs.claim }}
+        TL_PROTECT_TESTS: ${{ inputs.protect-tests }}
+        TL_IGNORE_RULES: ${{ inputs.ignore-rules }}
+        TL_EXCLUDE: ${{ inputs.exclude }}
       run: |
         export PYTHONPATH="${GITHUB_ACTION_PATH}/src${PYTHONPATH:+:$PYTHONPATH}"
         ARGS=(check --base "$TL_BASE" --head "$TL_HEAD" --fail-on "$TL_FAIL_ON" --format "$TL_FORMAT")
@@ -55,6 +70,15 @@ runs:
         fi
         if [ -n "$TL_CLAIM" ]; then
           ARGS+=(--claim "$TL_CLAIM")
+        fi
+        if [ "$TL_PROTECT_TESTS" = "true" ]; then
+          ARGS+=(--protect-tests)
+        fi
+        if [ -n "$TL_IGNORE_RULES" ]; then
+          ARGS+=(--ignore-rule "$TL_IGNORE_RULES")
+        fi
+        if [ -n "$TL_EXCLUDE" ]; then
+          ARGS+=(--exclude "$TL_EXCLUDE")
         fi
         if [ -n "$TL_SARIF" ]; then
           python3 -m tamperlint check --base "$TL_BASE" --head "$TL_HEAD" --fail-on none --format sarif --out "$TL_SARIF"

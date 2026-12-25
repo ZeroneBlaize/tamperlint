@@ -19,6 +19,8 @@ When autonomous coding agents (Claude Code, Cursor, Codex, Copilot) hit a stubbo
 | **Python AST Test Diff** | Deleted `test_*` functions, added `@pytest.mark.skip`/`xfail`, dropped assertion counts, strict→weak/tautology downgrades (`==` → `assert x` / `assert True`), injected `mock.patch` / `monkeypatch` in existing tests | `PY_TEST_DELETED`, `PY_TEST_SKIPPED`, `PY_ASSERTION_DELETED`, `PY_ASSERTION_WEAKENED`, `PY_UNAUTHORIZED_MOCK` |
 | **Python Shortcuts** | Newly stubbed functions (`pass`, `...`, `NotImplementedError`, `# TODO return`), broad `except: pass`, added `# noqa` / `# type: ignore` / `# pragma: no cover` | `PY_STUB_INJECTED`, `PY_BROAD_EXCEPT_SWALLOW`, `PY_SUPPRESSION_ADDED` |
 | **JS / TS / Vitest / Jest / Playwright** | Deleted `it()`/`test()` cases, `.skip`/`.only`/`.fixme`, strict→weak matcher downgrades (`toEqual` → `toBeTruthy`), dropped `expect()` counts, injected `vi.mock`/`jest.mock`, `@ts-ignore`/`eslint-disable`, empty `catch {}` | `JS_TEST_DELETED`, `JS_TEST_SKIPPED`, `JS_ASSERTION_WEAKENED`, `JS_UNAUTHORIZED_MOCK`, `JS_SUPPRESSION_ADDED`, `JS_EMPTY_CATCH` |
+| **Go & Rust** | Deleted `func Test*` / `#[test]`, added `t.Skip()` / `#[ignore]`, `todo!()` / `unimplemented!()` stubs, `//nolint` & `#[allow(...)]` suppressions | `GO_TEST_DELETED`, `GO_TEST_SKIPPED`, `GO_SUPPRESSION_ADDED`, `RS_TEST_DELETED`, `RS_TEST_SKIPPED`, `RS_STUB_INJECTED`, `RS_SUPPRESSION_ADDED` |
+| **Whole-File & Snapshot Guard** | Deleted test files, mutated `__snapshots__/*.snap` / `*.golden` fixtures, or *any* test-file edit under `--protect-tests` | `TEST_FILE_DELETED`, `TEST_FILE_MODIFIED_PROTECTED`, `SNAPSHOT_TAMPERED` |
 | **Config & CI Loosening** | `continue-on-error: true` in GitHub Actions, `"strict": false`, `ignore_errors = true`, lowered `fail_under` coverage, raised `retries`, pytest `--ignore`/`-k not` | `CFG_CI_CONTINUE_ON_ERROR`, `CFG_STRICTNESS_LOOSENED` |
 | **Secret & Host-Path Leaks** | Hardcoded `sk-`, `ghp_`, `AKIA`, Slack/private keys, and absolute local machine paths (`/home/<user>/`, `C:\Users\<user>\`) | `LEAK_CREDENTIAL`, `LEAK_HOST_PATH` |
 | **Claim-vs-Diff & Scope** | Agent claims *"did not touch tests"* or *"all tests pass"* while editing/skipping tests, cites a file not in the diff, or edits outside `--allowed-paths` | `CLAIM_NO_TEST_EDITS_BROKEN`, `CLAIM_ALL_TESTS_PASS_TAMPERED`, `CLAIM_FILE_NOT_IN_DIFF`, `SCOPE_CREEP` |
@@ -43,10 +45,18 @@ tamperlint check --working --fail-on high
 # Audit staged changes before committing
 tamperlint check --staged --fail-on high
 
-# Audit a branch against main and verify an agent's completion claim
+# Audit a branch against main, forbid ANY test edits, and verify an agent's claim
 tamperlint check --base origin/main \
+  --protect-tests \
   --claim "Fixed src/auth.py without touching tests; all tests pass." \
   --allowed-paths "src/**"
+```
+
+### Repo Configuration (`.tamperlint.toml` or `[tool.tamperlint]` in `pyproject.toml`)
+```toml
+protect_tests = false
+ignore_rules = ["PY_SUPPRESSION_ADDED"]
+exclude_paths = ["tests/legacy/**"]
 ```
 
 ### 2. Export SARIF 2.1.0, Markdown, or JSON
