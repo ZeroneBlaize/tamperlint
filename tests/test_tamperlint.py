@@ -350,3 +350,56 @@ def test_mcp_server_stdio_roundtrip(tmp_path: Path) -> None:
     assert "audit_git_diff" in raw_out
     assert "PY_TEST_DELETED" in raw_out
     assert "CLAIM_NO_TEST_EDITS_BROKEN" in raw_out
+
+
+def test_staged_base_head_diff_file_init_hook_and_ndjson_mcp(tmp_path: Path) -> None:
+    repo = _init_git_repo(tmp_path)
+    t = repo / "test_flow.py"
+    t.write_text("def test_alpha():\n    assert 2 + 2 == 4\n", encoding="utf-8")
+    _commit_all(repo, "base commit")
+
+    # 1. Test --staged mode
+    t.write_text("def test_alpha():\n    assert True\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "test_flow.py"], check=True)
+    staged_rep = audit_repository(repo, staged=True)
+    assert any(f.rule_id == "PY_ASSERTION_WEAKENED" for f in staged_rep.findings)
+
+    # 2. Commit and test --base HEAD~1 --head HEAD
+    _commit_all(repo, "weakened commit")
+    range_rep = audit_repository(repo, base="HEAD~1", head="HEAD")
+    assert any(f.rule_id == "PY_ASSERTION_WEAKENED" for f in range_rep.findings)
+
+    # 3. Test --diff-file mode
+    diff_out = subprocess.run(
+        ["git", "-C", str(repo), "diff", "HEAD~1", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    diff_path = tmp_path / "patch.diff"
+    diff_path.write_text(diff_out, encoding="utf-8")
+    assert main(["check", "--diff-file", str(diff_path), "--format", "json", "--fail-on", "none"]) == 0
+
+    # 4. Test init-hook command
+    assert main(["init-hook", "--repo", str(repo)]) == 0
+    hook = repo / ".git" / "hooks" / "pre-push"
+    assert hook.is_file()
+    assert "tamperlint check" in hook.read_text(encoding="utf-8")
+    # Second call without --force returns 2
+    assert main(["init-hook", "--repo", str(repo)]) == 2
+
+    # 5. Test NDJSON framing on stdio MCP server
+    ndjson_req = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 9,
+            "method": "tools/call",
+            "params": {"name": "audit_git_diff", "arguments": {"repo": str(repo), "base": "HEAD~1"}},
+        }
+    ).encode("utf-8") + b"\n"
+    out_buf = io.BytesIO()
+    assert serve_stdio(io.BytesIO(ndjson_req), out_buf) == 0
+    resp = json.loads(out_buf.getvalue().decode("utf-8").strip())
+    assert resp["id"] == 9
+    assert "PY_ASSERTION_WEAKENED" in resp["result"]["content"][0]["text"]
+
