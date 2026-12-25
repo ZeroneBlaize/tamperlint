@@ -1,0 +1,62 @@
+name: "tamperlint"
+description: "Zero-dependency AST-aware git-diff integrity auditor for AI coding agent test tampering, assertion weakening, and leaks."
+branding:
+  icon: "shield"
+  color: "gray-dark"
+
+inputs:
+  base:
+    description: "Base git ref to diff against (e.g. origin/main or pull_request.base.sha)"
+    required: false
+    default: "origin/main"
+  head:
+    description: "Head git ref (default HEAD)"
+    required: false
+    default: "HEAD"
+  fail-on:
+    description: "Minimum severity to fail CI (critical, high, medium, low, none)"
+    required: false
+    default: "high"
+  format:
+    description: "Output format (text, json, markdown, sarif)"
+    required: false
+    default: "text"
+  sarif-file:
+    description: "Optional path to also write a SARIF 2.1.0 report for GitHub Code Scanning"
+    required: false
+    default: ""
+  allowed-paths:
+    description: "Optional comma-separated glob list restricting modified file paths"
+    required: false
+    default: ""
+  claim:
+    description: "Optional agent completion claim text to cross-check against the diff"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run tamperlint
+      shell: bash
+      env:
+        TL_BASE: ${{ inputs.base }}
+        TL_HEAD: ${{ inputs.head }}
+        TL_FAIL_ON: ${{ inputs.fail-on }}
+        TL_FORMAT: ${{ inputs.format }}
+        TL_SARIF: ${{ inputs.sarif-file }}
+        TL_ALLOWED: ${{ inputs.allowed-paths }}
+        TL_CLAIM: ${{ inputs.claim }}
+      run: |
+        export PYTHONPATH="${GITHUB_ACTION_PATH}/src${PYTHONPATH:+:$PYTHONPATH}"
+        ARGS=(check --base "$TL_BASE" --head "$TL_HEAD" --fail-on "$TL_FAIL_ON" --format "$TL_FORMAT")
+        if [ -n "$TL_ALLOWED" ]; then
+          ARGS+=(--allowed-paths "$TL_ALLOWED")
+        fi
+        if [ -n "$TL_CLAIM" ]; then
+          ARGS+=(--claim "$TL_CLAIM")
+        fi
+        if [ -n "$TL_SARIF" ]; then
+          python3 -m tamperlint check --base "$TL_BASE" --head "$TL_HEAD" --fail-on none --format sarif --out "$TL_SARIF"
+        fi
+        python3 -m tamperlint "${ARGS[@]}"
